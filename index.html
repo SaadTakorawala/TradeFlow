@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#20232B">
+<title>TradeFlow - Personal Trading Command Center</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#F4F5F8;--card:#fff;--tx:#20232B;--mut:#A5A8B2;--ind:#6655D9;--g:#20A879;--r:#E15B64;--bd:#e4e6ec;--side:#20232B}
+[data-theme=dark]{--bg:#16181e;--card:#20232B;--tx:#eceef3;--bd:#2f333d;--side:#101216}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--tx);display:flex;min-height:100vh}
+aside{width:220px;background:var(--side);color:#cfd2da;padding:18px 10px;position:sticky;top:0;height:100vh;overflow:auto;flex-shrink:0}
+aside h1{font-size:18px;margin:0 10px 18px;color:#fff;letter-spacing:.3px}
+aside h1 span{color:#9a8ff0}
+aside a{display:block;padding:9px 12px;border-radius:8px;cursor:pointer;margin-bottom:2px}
+aside a:hover{background:#2c303a}
+aside a.on{background:var(--ind);color:#fff}
+main{flex:1;min-width:0;padding:22px 26px}
+h2{margin:0 0 14px;font-size:22px}
+h3{margin:0 0 10px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;box-shadow:0 1px 3px rgba(20,22,30,.05)}
+.k{color:var(--mut);font-size:12px}
+.v{font-size:21px;font-weight:600;margin-top:2px}
+.pos{color:var(--g)}.neg{color:var(--r)}
+button,.btn{background:var(--ind);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+button.dng{background:var(--r)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ind)}
+input,select,textarea{font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;max-width:100%}
+textarea{width:100%;resize:vertical}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tw{overflow:auto;border:1px solid var(--bd);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--bd);white-space:nowrap;text-align:left}
+th{color:var(--mut);font-weight:500;position:sticky;top:0;background:var(--card)}
+td input,td select{width:96px;padding:4px}
+td input[type=date]{width:128px}
+td input.w{width:150px}
+.empty{padding:34px;text-align:center;color:var(--mut)}
+.warn{background:#e15b6422;border:1px solid var(--r);color:var(--r);padding:8px 12px;border-radius:8px;margin-bottom:8px}
+.okc{background:#20a87922;border:1px solid var(--g);color:var(--g);padding:8px 12px;border-radius:8px;margin-bottom:8px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+.cal div{padding:8px 4px;border-radius:8px;text-align:center;background:var(--bd);cursor:pointer;min-height:54px;font-size:12px}
+.cal .p{background:#20a87933}.cal .l{background:#e15b6433}.cal .h{background:none;cursor:default;color:var(--mut);min-height:0}
+.drop{border:2px dashed var(--bd);border-radius:12px;padding:30px;text-align:center;color:var(--mut)}
+.drop.on{border-color:var(--ind)}
+.pov{padding:6px 8px;border-left:3px solid var(--ind);background:var(--bg);margin:5px 0;border-radius:4px;white-space:pre-wrap;display:flex;justify-content:space-between;gap:8px}
+#toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:6px;z-index:9}
+#toast div{background:var(--side);color:#fff;padding:10px 14px;border-radius:8px}
+.ov{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+.ov .card{max-width:420px;width:100%}
+footer{margin-top:28px;text-align:center;color:var(--mut);font-size:12px}
+canvas{max-height:260px}
+@media(max-width:800px){body{flex-direction:column}aside{width:100%;height:auto;position:static;display:flex;overflow-x:auto;padding:8px;gap:2px}aside h1{display:none}aside a{white-space:nowrap;margin:0}main{padding:14px}}
+</style>
+</head>
+<body>
+<aside id="nav"></aside>
+<main><div id="view"></div><footer>Dashboard made by Saad Takorawala</footer></main>
+<div id="toast"></div>
+<script>
+const KEY='tradeflow_v1';
+const $=s=>document.querySelector(s);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>new Date().toISOString().slice(0,10);
+const N=x=>x===''||x==null||isNaN(+x)?null:+x;
+const inr=n=>n==null?'-':(n<0?'-':'')+'₹'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const cls=n=>n>0?'pos':n<0?'neg':'';
+const sum=a=>a.reduce((s,x)=>s+x,0);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const blank=()=>({cap:[],trades:[],strats:[],watch:[],set:{theme:'light',maxLoss:5000,maxRisk:2,maxDeploy:80}});
+let S=load(),H=[],R=[],page='overview',period='all',q='',cm=today().slice(0,7),selDay=null,pending=null,charts={};
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.trades))return Object.assign(blank(),d)}catch(e){}return blank()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save: storage is full or blocked')}}
+function snap(){H.push(JSON.stringify(S));if(H.length>80)H.shift();R=[]}
+function restore(from,to){if(!from.length)return;to.push(JSON.stringify(S));S=JSON.parse(from.pop());save();draw()}
+function toast(m){const d=document.createElement('div');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),3200)}
+function ask(msg,btns){return new Promise(res=>{const o=document.createElement('div');o.className='ov';o.innerHTML='<div class="card"><p>'+msg+'</p><div class="bar">'+btns.map((b,i)=>'<button class="'+(i==btns.length-1?'sec':'')+'" data-i="'+i+'">'+b+'</button>').join('')+'</div></div>';o.onclick=e=>{const b=e.target.closest('button');if(b){o.remove();res(+b.dataset.i)}};document.body.append(o)})}
+
+function calc(t){
+const e=+t.entry||0,qt=+t.qty||0,x=N(t.exit),c=N(t.cur),f=+t.fees||0,s=t.dir==='Short'?-1:1;
+const open=x===null,px=open?c:x,gross=px===null?null:(px-e)*qt*s,net=gross===null?null:gross-f;
+const inv=e*qt,sl=N(t.sl),tp=N(t.tp);
+return{open,gross,net,inv,pct:net===null||!inv?null:net/inv*100,risk:sl===null?null:Math.abs(e-sl)*qt,rr:sl!==null&&tp!==null&&e!==sl?Math.abs(tp-e)/Math.abs(e-sl):null}}
+function inP(d){const t=today();if(period==='all')return true;if(period==='today')return d===t;
+if(period==='week'){const x=new Date();x.setDate(x.getDate()-6);return d>=x.toISOString().slice(0,10)&&d<=t}
+if(period==='month')return d.slice(0,7)===t.slice(0,7);
+if(period==='last'){const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-1);return d.slice(0,7)===x.toISOString().slice(0,7)}
+if(period==='fy'){const y=+t.slice(0,4),s=(+t.slice(5,7)>=4?y:y-1)+'-04-01';return d>=s}return true}
+function stats(list){
+const cl=list.map(t=>({t,c:calc(t)})).filter(o=>!o.c.open&&o.c.net!==null);
+const w=cl.filter(o=>o.c.net>0),l=cl.filter(o=>o.c.net<0),gp=sum(w.map(o=>o.c.net)),gl=-sum(l.map(o=>o.c.net));
+return{n:cl.length,cl,w:w.length,l:l.length,real:sum(cl.map(o=>o.c.net)),wr:cl.length?w.length/cl.length*100:0,pf:gl?gp/gl:(gp?Infinity:0),avgW:w.length?gp/w.length:0,avgL:l.length?-gl/l.length:0}}
+function wallet(){
+const net=sum(S.cap.map(c=>(c.type==='Withdrawal'?-1:1)*(+c.amount||0)));
+const real=sum(S.trades.map(t=>calc(t)).filter(c=>!c.open&&c.net!==null).map(c=>c.net));
+const op=S.trades.filter(t=>calc(t).open);
+const cost=sum(op.map(t=>calc(t).inv));
+const un=sum(op.map(t=>calc(t).net||0));
+const miss=op.filter(t=>N(t.cur)===null).length;
+const cash=net+real-cost;
+return{net,real,cost,un,miss,cash,equity:cash+cost+un,open:op.length}}
+function curve(){
+const cl=S.trades.map(t=>({d:t.date,n:calc(t)})).filter(o=>!o.n.open&&o.n.net!==null).sort((a,b)=>a.d<b.d?-1:1);
+let v=wallet().net,pk=v,dd=0;const lab=[],val=[];
+cl.forEach(o=>{v+=o.n.net;pk=Math.max(pk,v);dd=Math.max(dd,pk-v);lab.push(o.d);val.push(v)});
+return{lab,val,dd}}
+function groupBy(list,fn){const m={};list.forEach(t=>{const c=calc(t);if(c.open||c.net===null)return;const k=fn(t);m[k]=(m[k]||0)+c.net});return m}
+
+const NAV=[['overview','Overview'],['wallet','Capital & Wallet'],['journal','Trade Journal'],['strat','Strategy Lab'],['risk','Risk Management'],['cal','Trading Calendar'],['watch','Watchlist & Research'],['calc','Calculators'],['reports','Reports & Analytics'],['transfer','Data Transfer'],['settings','Settings']];
+function card(k,v,c){return '<div class="card"><div class="k">'+k+'</div><div class="v '+(c||'')+'">'+v+'</div></div>'}
+
+const COLS={
+cap:[['date','Date','date'],['type','Type','sel',['Initial Capital','Deposit','Withdrawal']],['amount','Amount','num'],['desc','Description','txt'],['notes','Notes','txt']],
+watch:[['name','Company','txt'],['sym','Symbol','txt'],['cur','Price','num'],['entry','Entry','num'],['tp','Target','num'],['sl','Stop loss','num'],['status','Status','sel',['Watching','Ready','Entered','Rejected']],['fund','Fundamental','txt'],['tech','Technical','txt'],['reason','Reason','txt']],
+trades:[['date','Date','date'],['name','Stock','txt'],['sym','Symbol','txt'],['dir','Direction','sel',['Long','Short']],['entry','Entry','num'],['exit','Exit','num'],['qty','Qty','num'],['sl','Stop loss','num'],['tp','Target','num'],['cur','Current','num'],['fees','Charges','num'],['strat','Strategy','strat'],['notes','Notes','txt']]};
+const OVR=['gross','net'];
+function cell(k,r,c){
+const [f,,t,o]=c,v=r[f]??'';
+if(t==='sel')return '<select data-k="'+k+'" data-id="'+r.id+'" data-f="'+f+'">'+o.map(x=>'<option'+(x===v?' selected':'')+'>'+x+'</option>').join('')+'</select>';
+if(t==='strat')return '<select data-k="'+k+'" data-id="'+r.id+'" data-f="'+f+'"><option value="">None</option>'+S.strats.map(s=>'<option value="'+s.id+'"'+(s.id===v?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select>';
+return '<input class="'+(t==='txt'?'w':'')+'" type="'+(t==='num'?'number':t==='date'?'date':'text')+'" step="any" value="'+esc(v)+'" data-k="'+k+'" data-id="'+r.id+'" data-f="'+f+'">'}
+function table(k,rows,extra){
+const cols=COLS[k];
+if(!rows.length)return '<div class="empty">No records yet. Use the add button above to create the first one.</div>';
+return '<div class="tw"><table><thead><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join('')+(extra?extra.h.map(h=>'<th>'+h+'</th>').join(''):'')+'<th></th></tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(c=>'<td>'+cell(k,r,c)+'</td>').join('')+(extra?extra.f(r):'')+'<td><button class="sec" data-act="dup" data-k="'+k+'" data-id="'+r.id+'">Copy</button> <button class="dng" data-act="del" data-k="'+k+'" data-id="'+r.id+'">Delete</button></td></tr>').join('')+'</tbody></table></div>'}
+
+const V={
+overview(){
+const w=wallet(),st=stats(S.trades.filter(t=>inP(t.date))),cv=curve();
+const pf=st.pf===Infinity?'∞':st.pf.toFixed(2);
+return '<h2>Overview</h2><div class="bar"><select id="per"><option value="all">All time</option><option value="today">Today</option><option value="week">This week</option><option value="month">This month</option><option value="last">Last month</option><option value="fy">This financial year</option></select></div>'+
+(w.miss?'<div class="warn">'+w.miss+' open position(s) have no current price, so equity and unrealized P&L are incomplete.</div>':'')+
+'<div class="grid">'+card('Total trading capital',inr(w.net))+card('Available cash',inr(w.cash))+card('Invested capital',inr(w.cost))+card('Current equity',inr(w.equity)+(w.miss?' *':''))+card('Realized P&L',inr(w.real),cls(w.real))+card('Unrealized P&L',inr(w.un),cls(w.un))+card('Total net P&L',inr(w.real+w.un),cls(w.real+w.un))+card('Closed trades (period)',st.n)+card('Win rate',st.wr.toFixed(1)+'%')+card('Profit factor',pf)+'</div>'+
+(S.trades.length?'<div class="grid g2"><div class="card"><h3>Equity curve</h3><canvas id="c1"></canvas></div><div class="card"><h3>Monthly P&L</h3><canvas id="c2"></canvas></div><div class="card"><h3>Winning vs losing trades</h3><canvas id="c3"></canvas></div><div class="card"><h3>Strategy performance</h3><canvas id="c4"></canvas></div></div><div class="card"><h3>Recent activity</h3>'+S.trades.slice(-6).reverse().map(t=>'<div>'+t.date+' - '+esc(t.sym||t.name)+' '+t.dir+' <span class="'+cls(calc(t).net)+'">'+inr(calc(t).net)+'</span></div>').join('')+'</div>':'<div class="card empty">Your dashboard is empty. Add capital in Capital & Wallet, then record trades in Trade Journal.</div>')},
+wallet(){const w=wallet();
+return '<h2>Capital & Wallet</h2><div class="grid">'+card('Net capital',inr(w.net))+card('Available cash',inr(w.cash))+card('Open position cost',inr(w.cost))+card('Current equity',inr(w.equity))+'</div><div class="bar"><button data-act="add" data-k="cap">Add transaction</button></div>'+table('cap',S.cap)},
+journal(){
+const rows=S.trades.filter(t=>inP(t.date)&&(!q||(t.name+t.sym).toLowerCase().includes(q.toLowerCase())));
+return '<h2>Trade Journal</h2><div class="bar"><button data-act="add" data-k="trades">Add trade</button><input id="q" placeholder="Search stock" value="'+esc(q)+'"><button class="sec" data-act="undo">Undo</button><button class="sec" data-act="redo">Redo</button><span class="k">Enter moves to the next cell. Ctrl+Z / Ctrl+Y undo and redo.</span></div>'+
+table('trades',rows,{h:['Investment','Gross P&L','Net P&L','P&L %','Risk','R:R','Status'],f:r=>{const c=calc(r);return '<td>'+inr(c.inv)+'</td><td class="'+cls(c.gross)+'">'+inr(c.gross)+'</td><td class="'+cls(c.net)+'">'+inr(c.net)+'</td><td>'+(c.pct==null?'-':c.pct.toFixed(2)+'%')+'</td><td>'+inr(c.risk)+'</td><td>'+(c.rr==null?'-':c.rr.toFixed(2))+'</td><td>'+(c.open?'Open':'Closed')+'</td>'}})},
+strat(){
+return '<h2>Strategy Lab</h2><div class="bar"><button data-act="addstrat">New strategy</button></div>'+(S.strats.length?'<div class="grid g2">'+S.strats.map(s=>{const st=stats(S.trades.filter(t=>t.strat===s.id));
+return '<div class="card"><div class="bar"><input data-sid="'+s.id+'" data-sf="name" value="'+esc(s.name)+'"><select data-sid="'+s.id+'" data-sf="status">'+['Testing','Active','Paused','Archived'].map(x=>'<option'+(x===s.status?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
+['desc|Description','entry|Entry conditions','exit|Exit conditions','slr|Stop-loss rules','tpr|Target rules','tf|Timeframe'].map(p=>{const[a,b]=p.split('|');return '<div class="k">'+b+'</div><textarea rows="2" data-sid="'+s.id+'" data-sf="'+a+'">'+esc(s[a])+'</textarea>'}).join('')+
+'<div class="k">Observations (Enter saves and adds a new one, Shift+Enter new line, Ctrl+Enter saves and closes)</div>'+(s.pov||[]).map((p,i)=>'<div class="pov"><span>'+esc(p)+'</span><button class="sec" data-act="delpov" data-id="'+s.id+'" data-i="'+i+'">x</button></div>').join('')+
+'<textarea rows="2" id="pv'+s.id+'" data-pov="'+s.id+'" placeholder="Write an observation"></textarea>'+
+'<p class="k">Created '+s.created+' - '+st.n+' closed trades - win rate '+st.wr.toFixed(1)+'% - net <span class="'+cls(st.real)+'">'+inr(st.real)+'</span> - avg win '+inr(st.avgW)+' - avg loss '+inr(st.avgL)+' - PF '+(st.pf===Infinity?'∞':st.pf.toFixed(2))+'</p><button class="sec" data-act="dup" data-k="strats" data-id="'+s.id+'">Duplicate</button> <button class="dng" data-act="del" data-k="strats" data-id="'+s.id+'">Delete</button></div>'}).join('')+'</div>':'<div class="card empty">No strategies yet. Create one to start tracking its results.</div>')},
+risk(){
+const w=wallet(),cv=curve(),set=S.set,out=[];
+S.trades.forEach(t=>{const c=calc(t);if(c.risk!==null&&w.net&&c.risk/w.net*100>set.maxRisk)out.push('Trade '+esc(t.sym||t.name)+' risks '+(c.risk/w.net*100).toFixed(2)+'% of capital (limit '+set.maxRisk+'%)')});
+const dep=w.net?w.cost/w.net*100:0;if(dep>set.maxDeploy)out.push('Capital deployed is '+dep.toFixed(1)+'% (limit '+set.maxDeploy+'%)');
+const dl=sum(S.trades.filter(t=>t.date===today()).map(t=>calc(t)).filter(c=>!c.open&&c.net!==null).map(c=>c.net));if(-dl>set.maxLoss)out.push('Today\'s loss '+inr(-dl)+' exceeds the daily limit');
+const rew=sum(S.trades.filter(t=>calc(t).open&&N(t.tp)!==null).map(t=>Math.abs(t.tp-t.entry)*t.qty));
+const rk=sum(S.trades.filter(t=>calc(t).open).map(t=>calc(t).risk||0));
+return '<h2>Risk Management</h2>'+(out.length?out.map(o=>'<div class="warn">'+o+'</div>').join(''):'<div class="okc">All limits are within range.</div>')+
+'<div class="grid">'+card('Max drawdown',inr(cv.dd),'neg')+card('Capital exposure',dep.toFixed(1)+'%')+card('Open risk',inr(rk))+card('Potential reward',inr(rew))+card('Open R:R',rk?(rew/rk).toFixed(2):'-')+'</div>'+
+'<div class="card"><h3>Limits</h3><div class="bar"><label>Max risk per trade % <input type="number" step="any" data-set="maxRisk" value="'+set.maxRisk+'"></label><label>Max daily loss ₹ <input type="number" data-set="maxLoss" value="'+set.maxLoss+'"></label><label>Max capital deployed % <input type="number" data-set="maxDeploy" value="'+set.maxDeploy+'"></label></div><p class="k">Warnings only. TradeFlow never places or blocks orders.</p></div>'},
+cal(){
+const by=groupBy(S.trades,t=>t.date),[y,m]=cm.split('-').map(Number),first=new Date(y,m-1,1).getDay(),days=new Date(y,m,0).getDate();
+let h='<h2>Trading Calendar</h2><div class="bar"><button class="sec" data-act="cm" data-d="-1">Previous</button><b>'+new Date(y,m-1,1).toLocaleString('en',{month:'long',year:'numeric'})+'</b><button class="sec" data-act="cm" data-d="1">Next</button></div><div class="cal">'+['S','M','T','W','T','F','S'].map(d=>'<div class="h">'+d+'</div>').join('')+'<div class="h"></div>'.repeat(first);
+for(let d=1;d<=days;d++){const k=cm+'-'+String(d).padStart(2,'0'),v=by[k];h+='<div class="'+(v>0?'p':v<0?'l':'')+'" data-act="day" data-d="'+k+'">'+d+(v!==undefined?'<br>'+inr(v):'')+'</div>'}
+h+='</div>';
+if(selDay){const l=S.trades.filter(t=>t.date===selDay),st=stats(l);h+='<div class="card" style="margin-top:12px"><h3>'+selDay+'</h3>'+(l.length?'<p>Net '+'<b class="'+cls(st.real)+'">'+inr(st.real)+'</b> - '+st.w+' winning - '+st.l+' losing</p>'+l.map(t=>'<div>'+esc(t.sym||t.name)+' '+t.dir+' '+inr(calc(t).net)+'</div>').join(''):'<p class="k">No trades on this day.</p>')+'<div class="k">Daily note</div><textarea rows="2" data-note="'+selDay+'">'+esc((S.notes||{})[selDay])+'</textarea></div>'}
+return h},
+watch(){return '<h2>Watchlist & Research</h2><div class="bar"><button data-act="add" data-k="watch">Add stock</button></div>'+table('watch',S.watch,{h:['Expected R:R'],f:r=>{const e=N(r.entry),t=N(r.tp),s=N(r.sl);return '<td>'+(e!==null&&t!==null&&s!==null&&e!==s?(Math.abs(t-e)/Math.abs(e-s)).toFixed(2):'-')+'</td>'}})},
+calc(){
+const defs=[['Position size',['Capital','Risk %','Entry','Stop loss'],a=>{const d=Math.abs(a[2]-a[3]);return d?'Quantity: '+Math.floor(a[0]*a[1]/100/d)+' - risk '+inr(a[0]*a[1]/100):'-'}],
+['Profit / loss',['Buy price','Sell price','Quantity','Charges'],a=>{const p=(a[1]-a[0])*a[2]-a[3];return '<b class="'+cls(p)+'">'+inr(p)+'</b> ('+(a[0]*a[2]?(p/(a[0]*a[2])*100).toFixed(2):0)+'%)'}],
+['Risk / reward',['Entry','Stop loss','Target'],a=>a[0]!==a[1]?'1 : '+(Math.abs(a[2]-a[0])/Math.abs(a[0]-a[1])).toFixed(2):'-'],
+['Average buy price',['Qty 1','Price 1','Qty 2','Price 2'],a=>{const q=a[0]+a[2];return q?'Average '+inr((a[0]*a[1]+a[2]*a[3])/q)+' for '+q+' shares':'-'}],
+['Percentage change',['From','To'],a=>a[0]?((a[1]-a[0])/a[0]*100).toFixed(2)+'%':'-']];
+return '<h2>Trading Calculators</h2><div class="grid g2">'+defs.map((d,i)=>'<div class="card cb" data-ci="'+i+'"><h3>'+d[0]+'</h3>'+d[1].map(f=>'<div class="bar"><label style="width:100px">'+f+'</label><input type="number" step="any"></div>').join('')+'<div class="v out">-</div></div>').join('')+'</div>'},
+reports(){
+const m=groupBy(S.trades,t=>t.date.slice(0,7)),sk=groupBy(S.trades,t=>t.sym||t.name),cl=stats(S.trades).cl.sort((a,b)=>b.c.net-a.c.net),cv=curve();
+const rows=o=>Object.keys(o).sort().map(k=>'<tr><td>'+esc(k)+'</td><td class="'+cls(o[k])+'">'+inr(o[k])+'</td></tr>').join('')||'<tr><td colspan="2" class="empty">No closed trades</td></tr>';
+return '<h2>Reports & Analytics</h2><div class="bar"><button data-act="xlsx">Export to Excel</button></div><div class="grid">'+card('Max drawdown',inr(cv.dd),'neg')+card('Best trade',cl.length?inr(cl[0].c.net):'-','pos')+card('Worst trade',cl.length?inr(cl[cl.length-1].c.net):'-','neg')+card('Profitable months',Object.values(m).filter(x=>x>0).length+' of '+Object.keys(m).length)+'</div><div class="grid g2"><div class="card"><h3>Monthly report</h3><table>'+rows(m)+'</table></div><div class="card"><h3>Stock-wise</h3><table>'+rows(sk)+'</table></div></div>'},
+transfer(){
+return '<h2>Data Transfer & Backup</h2><div class="grid g2"><div class="card"><h3>Export</h3><p>Download everything TradeFlow has stored on this device as one JSON file.</p><button data-act="export">Download complete backup (JSON)</button></div><div class="card"><h3>Import</h3><div class="drop" id="drop">Drop a backup file here or <label class="btn" style="display:inline-block">Choose file<input id="file" type="file" accept=".json,application/json" hidden></label></div><div id="prev"></div></div></div><div class="card"><h3>Moving data to another device</h3><p>1. On the old device, open this page and download the backup.<br>2. Send the file by USB, WhatsApp, Drive or email.<br>3. On the new device, open Data Transfer, choose the file, then pick Replace or Merge.</p><p class="k">Data is stored in this browser only. This is a manual transfer, not automatic sync, and nothing is uploaded to a server.</p></div>'},
+settings(){
+return '<h2>Settings</h2><div class="card"><div class="bar"><label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label></div><p>Currency: INR (₹). Backups are recommended before clearing data.</p><button class="dng" data-act="clear">Clear all data</button></div><div class="card" style="margin-top:12px"><h3>Install on mobile</h3><p>Open this file from a web host (HTTPS) and use your browser\'s "Add to Home Screen". A file opened straight from disk cannot be installed as an offline app.</p></div>'}};
+
+function draw(){
+document.documentElement.dataset.theme=S.set.theme;
+$('#nav').innerHTML='<h1>Trade<span>Flow</span></h1>'+NAV.map(n=>'<a class="'+(n[0]===page?'on':'')+'" data-go="'+n[0]+'">'+n[1]+'</a>').join('');
+const a=document.activeElement,idx=a&&a.dataset&&a.dataset.f?[...document.querySelectorAll('[data-f]')].indexOf(a):-1;
+$('#view').innerHTML=V[page]();
+if(page==='overview'){$('#per').value=period;plots()}
+if(page==='settings')$('#theme').value=S.set.theme;
+if(page==='transfer')setupTransfer();
+return idx}
+function plots(){
+Object.values(charts).forEach(c=>c.destroy());charts={};
+if(!$('#c1'))return;
+const cv=curve(),m=groupBy(S.trades,t=>t.date.slice(0,7)),st=stats(S.trades.filter(t=>inP(t.date)));
+const sg=groupBy(S.trades.filter(t=>t.strat),t=>(S.strats.find(s=>s.id===t.strat)||{}).name||'?');
+const mk=(id,type,labels,data,col)=>{charts[id]=new Chart($('#'+id),{type,data:{labels,datasets:[{data,backgroundColor:col,borderColor:'#6655D9',tension:.25}]},options:{plugins:{legend:{display:type==='doughnut'}},maintainAspectRatio:false}})};
+mk('c1','line',cv.lab,cv.val,'#6655D9');
+const mv=Object.keys(m).sort();mk('c2','bar',mv,mv.map(k=>m[k]),mv.map(k=>m[k]>=0?'#20A879':'#E15B64'));
+mk('c3','doughnut',['Winning','Losing'],[st.w,st.l],['#20A879','#E15B64']);
+const sk=Object.keys(sg);mk('c4','bar',sk,sk.map(k=>sg[k]),sk.map(k=>sg[k]>=0?'#20A879':'#E15B64'))}
+
+function setupTransfer(){
+const dz=$('#drop'),fi=$('#file');
+['dragover','dragenter'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',ev=>readFile(ev.dataTransfer.files[0]));
+fi.addEventListener('change',()=>readFile(fi.files[0]))}
+function readFile(f){
+if(!f)return;const r=new FileReader();
+r.onload=()=>{try{
+const d=JSON.parse(r.result);
+if(!d||d.app!=='TradeFlow'||!d.data)throw 'This file is not a TradeFlow backup.';
+if(d.version>1)throw 'Backup version '+d.version+' is newer than this app supports.';
+const x=d.data;['cap','trades','strats','watch'].forEach(k=>{if(!Array.isArray(x[k]))throw 'Backup is missing "'+k+'" records.'});
+pending=d;
+$('#prev').innerHTML='<p>Backup from '+esc(d.exported)+'<br>'+x.cap.length+' transactions, '+x.trades.length+' trades, '+x.strats.length+' strategies, '+x.watch.length+' watchlist items</p><p><b>How would you like to import this backup?</b></p><button data-act="replace">Replace existing data</button> <button class="sec" data-act="merge">Merge with existing data</button>'
+}catch(e){pending=null;$('#prev').innerHTML='<div class="warn">'+esc(typeof e==='string'?e:'The file is not valid JSON.')+'</div>'}};
+r.readAsText(f)}
+async function doImport(mode){
+if(!pending)return;const x=pending.data;
+if(mode==='replace'){
+if(await ask('This replaces all current data on this device with the backup. Continue?',['Replace','Cancel'])!==0)return;
+snap();S=Object.assign(blank(),x);
+}else{
+let conf=0;['cap','trades','strats','watch'].forEach(k=>x[k].forEach(r=>{if(S[k].some(o=>o.id===r.id))conf++}));
+let useNew=false;
+if(conf){const c=await ask(conf+' record(s) exist in both. Which version should be kept?',['Use imported','Keep existing']);if(c===0)useNew=true}
+snap();
+['cap','trades','strats','watch'].forEach(k=>x[k].forEach(r=>{const i=S[k].findIndex(o=>o.id===r.id);if(i<0)S[k].push(r);else if(useNew)S[k][i]=r}));
+S.notes=Object.assign({},x.notes,S.notes)}
+save();pending=null;draw();
+toast('Imported: '+x.trades.length+' trades, '+x.cap.length+' transactions, '+x.strats.length+' strategies, '+x.watch.length+' watchlist items')}
+function exportJSON(){
+const b=new Blob([JSON.stringify({app:'TradeFlow',version:1,exported:new Date().toISOString(),data:S},null,2)],{type:'application/json'});
+const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='TradeFlow_Backup_'+today()+'.json';document.body.append(a);a.click();a.remove();toast('Backup downloaded')}
+function exportXLSX(){
+if(typeof XLSX==='undefined')return toast('Excel library did not load. Check your connection.');
+const wb=XLSX.utils.book_new(),add=(n,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.length?r:[{}]),n);
+add('Trade History',S.trades.map(t=>{const c=calc(t);return{Date:t.date,Stock:t.name,Symbol:t.sym,Direction:t.dir,Entry:+t.entry||0,Exit:N(t.exit),Quantity:+t.qty||0,StopLoss:N(t.sl),Target:N(t.tp),Charges:+t.fees||0,Investment:c.inv,GrossPnL:c.gross,NetPnL:c.net,Status:c.open?'Open':'Closed',Strategy:(S.strats.find(s=>s.id===t.strat)||{}).name||'',Notes:t.notes}}));
+add('Capital Transactions',S.cap.map(c=>({Date:c.date,Type:c.type,Amount:+c.amount||0,Description:c.desc,Notes:c.notes})));
+add('Strategy List',S.strats.map(s=>{const st=stats(S.trades.filter(t=>t.strat===s.id));return{Name:s.name,Status:s.status,Timeframe:s.tf,Trades:st.n,WinRate:+st.wr.toFixed(1),NetPnL:st.real}}));
+add('Watchlist',S.watch.map(w=>({Company:w.name,Symbol:w.sym,Price:N(w.cur),Entry:N(w.entry),Target:N(w.tp),StopLoss:N(w.sl),Status:w.status,Reason:w.reason})));
+const m=groupBy(S.trades,t=>t.date.slice(0,7));add('Monthly Summary',Object.keys(m).sort().map(k=>({Month:k,NetPnL:m[k]})));
+const st=stats(S.trades);add('Trading Statistics',[{ClosedTrades:st.n,Wins:st.w,Losses:st.l,WinRate:+st.wr.toFixed(1),NetPnL:st.real,ProfitFactor:st.pf===Infinity?'n/a':+st.pf.toFixed(2),MaxDrawdown:curve().dd}]);
+XLSX.writeFile(wb,'TradeFlow_Report_'+today()+'.xlsx');toast('Excel report downloaded')}
+
+const NEW={
+cap:()=>({id:uid(),date:today(),type:S.cap.length?'Deposit':'Initial Capital',amount:'',desc:'',notes:''}),
+trades:()=>({id:uid(),date:today(),name:'',sym:'',dir:'Long',entry:'',exit:'',qty:'',sl:'',tp:'',cur:'',fees:'',strat:'',notes:''}),
+watch:()=>({id:uid(),name:'',sym:'',cur:'',entry:'',tp:'',sl:'',status:'Watching',fund:'',tech:'',reason:''})};
+document.addEventListener('click',async e=>{
+const g=e.target.closest('[data-go]');if(g){page=g.dataset.go;return draw()}
+const b=e.target.closest('[data-act]');if(!b)return;
+const a=b.dataset.act,k=b.dataset.k,id=b.dataset.id;
+if(a==='add'){snap();S[k].push(NEW[k]());save();draw()}
+else if(a==='addstrat'){snap();S.strats.push({id:uid(),name:'New strategy',status:'Testing',desc:'',entry:'',exit:'',slr:'',tpr:'',tf:'',pov:[],created:today()});save();draw()}
+else if(a==='del'){if(await ask('Delete this record? You can undo from the Trade Journal.',['Delete','Cancel'])===0){snap();S[k]=S[k].filter(r=>r.id!==id);if(k==='strats')S.trades.forEach(t=>{if(t.strat===id)t.strat=''});save();draw()}}
+else if(a==='dup'){snap();const r=JSON.parse(JSON.stringify(S[k].find(r=>r.id===id)));r.id=uid();if(r.name&&k==='strats')r.name+=' copy';S[k].push(r);save();draw()}
+else if(a==='delpov'){snap();S.strats.find(s=>s.id===id).pov.splice(+b.dataset.i,1);save();draw()}
+else if(a==='undo')restore(H,R);else if(a==='redo')restore(R,H);
+else if(a==='cm'){const[y,m]=cm.split('-').map(Number),d=new Date(y,m-1+(+b.dataset.d),1);cm=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');draw()}
+else if(a==='day'){selDay=b.dataset.d;draw()}
+else if(a==='export')exportJSON();else if(a==='xlsx')exportXLSX();
+else if(a==='replace'||a==='merge')doImport(a);
+else if(a==='clear'){if(await ask('This permanently deletes all trades, capital, strategies and watchlist data from this browser. Download a backup first.',['Delete everything','Cancel'])===0){snap();S=blank();save();draw();toast('All data cleared')}}});
+document.addEventListener('change',e=>{
+const t=e.target;
+if(t.id==='per'){period=t.value;return draw()}
+if(t.id==='theme'){S.set.theme=t.value;save();return draw()}
+if(t.dataset.set){S.set[t.dataset.set]=+t.value||0;save();return draw()}
+if(t.dataset.note!==undefined){S.notes=S.notes||{};S.notes[t.dataset.note]=t.value;return save()}
+if(t.dataset.sid){snap();S.strats.find(s=>s.id===t.dataset.sid)[t.dataset.sf]=t.value;return save()}
+if(t.dataset.f){
+const v=t.type==='number'&&t.value!==''&&isNaN(+t.value)?'':t.value;
+if(t.type==='number'&&+t.value<0){toast('Negative values are not allowed here');t.value='';return}
+snap();S[t.dataset.k].find(r=>r.id===t.dataset.id)[t.dataset.f]=v;save();const i=draw();if(window.__next){const l=document.querySelectorAll('[data-f]');if(l[window.__next])l[window.__next].focus();window.__next=0}}});
+document.addEventListener('input',e=>{
+const t=e.target;
+if(t.id==='q'){q=t.value;const p=t.selectionStart;draw();const n=$('#q');n.focus();n.setSelectionRange(p,p)}
+const cb=t.closest('.cb');if(cb){const v=[...cb.querySelectorAll('input')].map(i=>parseFloat(i.value)||0);const defs=window.__defs;cb.querySelector('.out').innerHTML=CALC[+cb.dataset.ci](v)}});
+const CALC=[a=>{const d=Math.abs(a[2]-a[3]);return d?'Quantity '+Math.floor(a[0]*a[1]/100/d)+' (risk '+inr(a[0]*a[1]/100)+')':'-'},
+a=>{const p=(a[1]-a[0])*a[2]-a[3];return '<span class="'+cls(p)+'">'+inr(p)+'</span> ('+(a[0]*a[2]?(p/(a[0]*a[2])*100).toFixed(2):0)+'%)'},
+a=>a[0]!==a[1]?'1 : '+(Math.abs(a[2]-a[0])/Math.abs(a[0]-a[1])).toFixed(2):'-',
+a=>{const q=a[0]+a[2];return q?inr((a[0]*a[1]+a[2]*a[3])/q)+' avg for '+q+' shares':'-'},
+a=>a[0]?((a[1]-a[0])/a[0]*100).toFixed(2)+'%':'-'];
+document.addEventListener('keydown',e=>{
+const t=e.target;
+if(t.dataset&&t.dataset.pov){
+if(e.key==='Enter'&&e.shiftKey)return;
+if(e.key==='Enter'){e.preventDefault();const v=t.value.trim();if(v){snap();S.strats.find(s=>s.id===t.dataset.pov).pov.push(v);save()}
+const id=t.dataset.pov;draw();if(!e.ctrlKey){const n=document.getElementById('pv'+id);if(n)n.focus()}}return}
+if(t.dataset&&t.dataset.f&&e.key==='Enter'&&t.tagName==='INPUT'){e.preventDefault();window.__next=[...document.querySelectorAll('[data-f]')].indexOf(t)+1;t.blur();if(t.value===(t.defaultValue||'')){const l=document.querySelectorAll('[data-f]');if(l[window.__next])l[window.__next].focus();window.__next=0}return}
+if(e.key==='Escape'&&t.dataset&&t.dataset.f){t.value=t.defaultValue;t.blur();return}
+if((e.ctrlKey||e.metaKey)&&!/INPUT|TEXTAREA/.test(t.tagName)||(e.ctrlKey&&t.dataset&&t.dataset.f)){
+if(e.key==='z'){e.preventDefault();restore(H,R)}else if(e.key==='y'){e.preventDefault();restore(R,H)}}});
+draw();
+</script>
+</body>
+</html>
